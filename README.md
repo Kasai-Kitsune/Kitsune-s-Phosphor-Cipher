@@ -34,3 +34,8 @@ This is a proof-of-concept cipher project, built to explore classic substitution
 This is a large substitution cipher. It is not resistant to a sufficiently motivated or resourced attacker, and it has known theoretical weaknesses common to this entire class of cipher. If someone with real cryptanalysis skill, time, and enough intercepted ciphertext decides to go after it, it can be broken. There is no authentication, so tampered ciphertext will not be detected, it'll just decode into garbage silently.
 
 Use this for fun, for learning, for casual privacy among friends. Do not use it to protect anything you'd actually be upset to lose.
+
+## Contributors
+
+- **Kasai-Kitsune** — project author
+- **Codebuff** — code review and bug fixes
