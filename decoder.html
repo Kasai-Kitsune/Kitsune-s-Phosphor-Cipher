@@ -58,7 +58,9 @@ button:hover,.filebtn:hover{background:rgba(55,255,139,.22);box-shadow:0 0 14px 
 button:active{transform:translateY(1px)}
 button:disabled{opacity:.4;cursor:not-allowed;box-shadow:none;background:rgba(55,255,139,.05)}
 button.ghost{border-color:var(--edge);color:var(--p-dim)}
-.filebtn{display:inline-block}.filebtn input{display:none}
+.filebtn{display:inline-block;position:relative}
+.filebtn input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}
+.filebtn:focus-within{outline:2px solid var(--p);outline-offset:2px}
 .meta{color:var(--p-dim);font-size:14px}
 .status{font-size:15px;margin-top:6px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:middle;
@@ -122,11 +124,14 @@ function rnd(n){
 }
 function say(id,cls,txt){const m=document.getElementById(id);m.className='msg '+cls;m.textContent=txt;}
 
-// Validate structure only: every supported symbol has exactly 1000 tokens,
-// each token exactly 50 code points. No checksum by design.
+// Validate structure: every supported symbol has exactly 1000 tokens, each
+// token exactly 50 code points, with no whitespace (the decoder strips it)
+// and no duplicate tokens (a duplicate would decode to the wrong symbol).
+// No checksum by design.
 function validateKey(obj){
   if (typeof obj !== 'object' || obj === null || Array.isArray(obj))
     return 'Key is incompatible: not a valid key object.';
+  const seen = new Set();
   for (const ch of SUPPORTED){
     const list = obj[ch];
     if (!Array.isArray(list))
@@ -137,6 +142,11 @@ function validateKey(obj){
       const t = list[i];
       if (typeof t !== 'string' || Array.from(t).length !== TOKEN_LEN)
         return 'Key is incompatible: every line must be exactly '+TOKEN_LEN+' characters long.';
+      if (/\s/u.test(t))
+        return 'Key is incompatible: lines cannot contain whitespace.';
+      if (seen.has(t))
+        return 'Key is incompatible: duplicate line found.';
+      seen.add(t);
     }
   }
   return null; // valid
@@ -155,7 +165,9 @@ function loadKey(input, onready){
     if (problem){ DICT=null;REV=null; setKeyStatus(false, problem); onready&&onready(); return; }
     DICT = obj;
     REV = new Map();
-    for (const ch in DICT){ const l=DICT[ch]; for (let i=0;i<l.length;i++) REV.set(l[i],ch); }
+    // Only the 96 required symbols may own tokens. Extra JSON keys must not
+    // override a real mapping.
+    for (const ch of SUPPORTED){ const l=DICT[ch]; for (let i=0;i<l.length;i++) REV.set(l[i],ch); }
     setKeyStatus(true, 'Key loaded: '+f.name+'  \u2014  ready.');
     onready&&onready();
   };
@@ -197,10 +209,12 @@ function requireKey(msgId){
 
 
 function decrypt(){
+  const outEl=document.getElementById('out');
+  outEl.value='';
   if(!requireKey('dmsg')) return;
   let c=document.getElementById('in').value.replace(/\s/gu,'');
   const cps=Array.from(c);
-  if(cps.length===0){say('dmsg','warn','Nothing to decode.');document.getElementById('out').value='';return;}
+  if(cps.length===0){say('dmsg','warn','Nothing to decode.');return;}
   if(cps.length%TOKEN_LEN!==0){say('dmsg','err','Input corrupted \u2014 length is not a multiple of '+TOKEN_LEN+'. Data altered or wrong key.');return;}
   const out=[];
   for(let i=0;i<cps.length;i+=TOKEN_LEN){
@@ -208,7 +222,7 @@ function decrypt(){
     if(ch===undefined){say('dmsg','err','Unrecognized block #'+(i/TOKEN_LEN+1)+' \u2014 wrong key or corrupted input.');return;}
     out.push(ch);
   }
-  document.getElementById('out').value=out.join('');
+  outEl.value=out.join('');
   say('dmsg','ok','Decoded '+(cps.length/TOKEN_LEN)+' block(s).');
 }
 function refresh(){document.getElementById('go').disabled=!DICT;}

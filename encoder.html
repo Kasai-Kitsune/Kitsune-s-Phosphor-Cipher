@@ -58,7 +58,9 @@ button:hover,.filebtn:hover{background:rgba(55,255,139,.22);box-shadow:0 0 14px 
 button:active{transform:translateY(1px)}
 button:disabled{opacity:.4;cursor:not-allowed;box-shadow:none;background:rgba(55,255,139,.05)}
 button.ghost{border-color:var(--edge);color:var(--p-dim)}
-.filebtn{display:inline-block}.filebtn input{display:none}
+.filebtn{display:inline-block;position:relative}
+.filebtn input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}
+.filebtn:focus-within{outline:2px solid var(--p);outline-offset:2px}
 .meta{color:var(--p-dim);font-size:14px}
 .status{font-size:15px;margin-top:6px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:middle;
@@ -114,7 +116,6 @@ for (let c=0x20;c<=0x7E;c++) SUPPORTED.push(String.fromCharCode(c));
 SUPPORTED.push("\n");
 
 let DICT = null;        // active key
-let REV = null;
 
 function rnd(n){
   const max=Math.floor(0xFFFFFFFF/n)*n, a=new Uint32Array(1);
@@ -123,11 +124,14 @@ function rnd(n){
 }
 function say(id,cls,txt){const m=document.getElementById(id);m.className='msg '+cls;m.textContent=txt;}
 
-// Validate structure only: every supported symbol has exactly 1000 tokens,
-// each token exactly 50 code points. No checksum by design.
+// Validate structure: every supported symbol has exactly 1000 tokens, each
+// token exactly 50 code points, with no whitespace (the decoder strips it)
+// and no duplicate tokens (a duplicate would decode to the wrong symbol).
+// No checksum by design.
 function validateKey(obj){
   if (typeof obj !== 'object' || obj === null || Array.isArray(obj))
     return 'Key is incompatible: not a valid key object.';
+  const seen = new Set();
   for (const ch of SUPPORTED){
     const list = obj[ch];
     if (!Array.isArray(list))
@@ -138,6 +142,11 @@ function validateKey(obj){
       const t = list[i];
       if (typeof t !== 'string' || Array.from(t).length !== TOKEN_LEN)
         return 'Key is incompatible: every line must be exactly '+TOKEN_LEN+' characters long.';
+      if (/\s/u.test(t))
+        return 'Key is incompatible: lines cannot contain whitespace.';
+      if (seen.has(t))
+        return 'Key is incompatible: duplicate line found.';
+      seen.add(t);
     }
   }
   return null; // valid
@@ -151,16 +160,14 @@ function loadKey(input, onready){
   r.onload = e => {
     let obj;
     try { obj = JSON.parse(e.target.result); }
-    catch(err){ DICT=null;REV=null; setKeyStatus(false,'Key is incompatible: not valid JSON.'); onready&&onready(); return; }
+    catch(err){ DICT=null; setKeyStatus(false,'Key is incompatible: not valid JSON.'); onready&&onready(); return; }
     const problem = validateKey(obj);
-    if (problem){ DICT=null;REV=null; setKeyStatus(false, problem); onready&&onready(); return; }
+    if (problem){ DICT=null; setKeyStatus(false, problem); onready&&onready(); return; }
     DICT = obj;
-    REV = new Map();
-    for (const ch in DICT){ const l=DICT[ch]; for (let i=0;i<l.length;i++) REV.set(l[i],ch); }
     setKeyStatus(true, 'Key loaded: '+f.name+'  \u2014  ready.');
     onready&&onready();
   };
-  r.onerror = () => { DICT=null;REV=null; setKeyStatus(false,'Failed to read the key file.'); onready&&onready(); };
+  r.onerror = () => { DICT=null; setKeyStatus(false,'Failed to read the key file.'); onready&&onready(); };
   r.readAsText(f);
 }
 
