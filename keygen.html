@@ -284,10 +284,11 @@ function setProgress(frac){
 }
 
 /* ===================== Generation ===================== */
-let currentBlob=null, busy=false;
+let currentBlob=null, busy=false, forgeRun=0;
 async function forge(){
   if(busy) return;
   busy=true;
+  const run=++forgeRun;
   ac().resume && ac().resume();
   sBoot();
   $("go").disabled=true; $("reset").disabled=false;
@@ -328,19 +329,21 @@ async function forge(){
     const label = ch==="\n" ? "\\n" : (ch===" " ? "SPACE" : ch);
     log("forged block "+String(s+1).padStart(2,"0")+"/96  \u2192  symbol '"+label+"'  [1000 lines]","dim");
     await new Promise(r=>setTimeout(r,0)); // yield so UI/animation breathe
+    if(run!==forgeRun) return;             // Reset cancelled this run
   }
 
   const ms = Math.round(performance.now()-t0);
   log("verifying structure...","dim");
   const problem = validate(dict);
   if(problem){ log("VALIDATION FAILED: "+problem,"err"); sError(); reset(); return; }
+  if(seen.size !== SUPPORTED.length * TOKENS_PER_CHAR){ log("VALIDATION FAILED: duplicate lines detected.","err"); sError(); reset(); return; }
   log("structure OK \u00b7 96 symbols \u00b7 96,000 lines \u00b7 all unique","ok");
   log("collisions auto-resolved during forge: "+collisions,"dim");
   log("done in "+ms+" ms","ok");
 
   const json = JSON.stringify(dict);
   currentBlob = new Blob([json],{type:"application/json;charset=utf-8"});
-  $("rsummary").textContent = "\u2713 KEY FORGED \u2014 "+(json.length/1e6).toFixed(2)+" MB \u00b7 96,000 unique lines";
+  $("rsummary").textContent = "\u2713 KEY FORGED \u2014 "+(currentBlob.size/1e6).toFixed(2)+" MB \u00b7 96,000 unique lines";
   $("result").classList.remove("hidden");
   sSuccess();
   busy=false;
@@ -385,7 +388,15 @@ function download(){
 $("go").addEventListener("click", forge);
 $("dl").addEventListener("click", download);
 $("forgeAnother").addEventListener("click", ()=>{ $("result").classList.add("hidden"); forge(); });
-$("reset").addEventListener("click", ()=>{ logEl.innerHTML='<div class="dim">system ready.</div>'; setProgress(0); pctEl.textContent="IDLE"; $("result").classList.add("hidden"); $("reset").disabled=true; beep(300,0.05,"square",0.03); });
+$("reset").addEventListener("click", ()=>{
+  forgeRun++;            // stop a forge that is still running
+  reset();
+  currentBlob=null;
+  logEl.innerHTML='<div class="dim">system ready.</div>';
+  $("result").classList.add("hidden");
+  $("reset").disabled=true;
+  beep(300,0.05,"square",0.03);
+});
 $("mute").addEventListener("click", ()=>{
   soundOn=!soundOn;
   $("mute").classList.toggle("on",soundOn);
