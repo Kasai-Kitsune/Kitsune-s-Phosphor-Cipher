@@ -26,6 +26,8 @@ No installation, no accounts, no internet connection required after the page loa
 This is a proof-of-concept cipher project, built to explore classic substitution-cipher weaknesses and one way to address them. It's meant for casual, low-stakes privacy between people who already trust each other, think "keeping nosy people out of a group chat," not "protecting anything that actually matters."
 
 ---
+The latest release includes an Android APK
+---
 
 ## WARNING ⚠️
 
